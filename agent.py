@@ -157,6 +157,36 @@ def should_use_tools(user_input: str) -> bool:
 
     return time_request or arithmetic_request or direct_math
 
+def should_use_tools(user_input: str) -> bool:
+    text = user_input.lower()
+
+    asks_for_time = any(
+        word in text
+        for word in ["time", "date", "day"]
+    )
+
+    asks_for_math = any(
+        word in text
+        for word in [
+            "calculate",
+            "plus",
+            "minus",
+            "multiply",
+            "multiplied",
+            "times",
+            "divide",
+            "divided",
+            "percent"
+        ]
+    ) and any(character.isdigit() for character in text)
+
+    uses_math_operator = (
+        any(symbol in text for symbol in ["+", "-", "*", "/", "%"])
+        and any(character.isdigit() for character in text)
+    )
+
+    return asks_for_time or asks_for_math or uses_math_operator
+
 def run_agent(user_input: str) -> str:
     conversation_history.append(
         {
@@ -168,11 +198,20 @@ def run_agent(user_input: str) -> str:
     messages = conversation_history
 
     while True:
+        request_parameters = {
+            "model": MODEL,
+            "messages": messages,
+            "temperature": 0
+        }
+
+        if should_use_tools(user_input):
+            request_parameters["tools"] = tools
+            request_parameters["tool_choice"] = "auto"
+
+        print("[Agent is thinking...]")
+
         response = client.chat.completions.create(
-            model=MODEL,
-            messages=messages,
-            tools=tools,
-            tool_choice="auto"
+        **request_parameters
         )
 
         assistant_message = response.choices[0].message
