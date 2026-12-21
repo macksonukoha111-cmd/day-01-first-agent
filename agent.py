@@ -112,23 +112,60 @@ def execute_tool(tool_name: str, arguments: dict) -> str:
 
     return f"Unknown tool: {tool_name}"
 
+conversation_history = [
+    {
+        "role": "system",
+        "content": (
+            "You are a helpful AI agent. "
+            "Use the calculator tool only for arithmetic expressions. "
+            "Use the current-time tool only for time or date questions. "
+            "Do not use tools for names, greetings, or general conversation. "
+            "Only use the tools that are explicitly provided. "
+            "Never invent a tool name. "
+            "Never invent personal information about the user. "
+            "Remember facts stated by the user during this conversation."
+        )
+    }
+]
+def should_use_tools(user_input: str) -> bool:
+    text = user_input.lower()
+
+    time_request = any(
+        word in text
+        for word in ["time", "date", "day"]
+    )
+
+    arithmetic_request = any(
+        word in text
+        for word in [
+            "calculate",
+            "plus",
+            "minus",
+            "multiply",
+            "multiplied",
+            "times",
+            "divide",
+            "divided",
+            "percent"
+        ]
+    ) and any(character.isdigit() for character in text)
+
+    direct_math = (
+        any(operator in text for operator in ["+", "-", "*", "/", "%"])
+        and any(character.isdigit() for character in text)
+    )
+
+    return time_request or arithmetic_request or direct_math
 
 def run_agent(user_input: str) -> str:
-    messages = [
-        {
-            "role": "system",
-            "content": (
-                "You are a helpful AI agent. "
-                "Use tools when they are useful. "
-                "Do not pretend that you used a tool if you did not. "
-                "After receiving a tool result, explain the answer clearly."
-            )
-        },
+    conversation_history.append(
         {
             "role": "user",
             "content": user_input
         }
-    ]
+    )
+
+    messages = conversation_history
 
     while True:
         response = client.chat.completions.create(
@@ -139,7 +176,10 @@ def run_agent(user_input: str) -> str:
         )
 
         assistant_message = response.choices[0].message
-        messages.append(assistant_message)
+
+        conversation_history.append(
+            assistant_message.model_dump(exclude_none=True)
+        )
 
         # No tool call: return the final response
         if not assistant_message.tool_calls:
@@ -157,7 +197,7 @@ def run_agent(user_input: str) -> str:
 
             tool_result = execute_tool(tool_name, parsed_arguments)
 
-            messages.append(
+            conversation_history.append(
                 {
                     "role": "tool",
                     "tool_call_id": tool_call.id,
